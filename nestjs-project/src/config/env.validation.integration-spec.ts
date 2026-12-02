@@ -1,6 +1,12 @@
 import { envValidationSchema } from './env.validation';
 
 const requiredEnv = {
+  S3_BUCKET: 'test-videos',
+  S3_ENDPOINT: 'http://minio:9000',
+  S3_PUBLIC_ENDPOINT: 'http://127.0.0.1:9000',
+  S3_ACCESS_KEY: 'test-user',
+  S3_SECRET_KEY: 'only-for-tests',
+  REDIS_HOST: 'redis',
   DB_USERNAME: 'user',
   DB_PASSWORD: 'pass',
   DB_NAME: 'db',
@@ -13,6 +19,25 @@ const validate = (env: Record<string, string>) =>
     { ...requiredEnv, ...env },
     { allowUnknown: true, abortEarly: false },
   );
+
+describe('video infrastructure configuration', () => {
+  it.each([
+    'S3_ENDPOINT',
+    'S3_PUBLIC_ENDPOINT',
+    'S3_BUCKET',
+    'S3_ACCESS_KEY',
+    'S3_SECRET_KEY',
+    'REDIS_HOST',
+  ])('requires %s', (key) => {
+    expect(validate({ [key]: '' }).error?.message).toContain(key);
+  });
+  it.each([
+    ['S3_PUBLIC_ENDPOINT', 'ftp://storage'],
+    ['REDIS_PORT', '65536'],
+  ])('rejects invalid %s', (key, value) => {
+    expect(validate({ [key]: value }).error?.message).toContain(key);
+  });
+});
 
 describe('envValidationSchema — SWAGGER_ENABLED', () => {
   it('should reject SWAGGER_ENABLED with an invalid value', () => {
@@ -32,8 +57,10 @@ describe('envValidationSchema — SWAGGER_ENABLED', () => {
   });
 
   it('should apply default false when SWAGGER_ENABLED is not set', () => {
-    const { value, error } = validate({});
-    expect(error).toBeUndefined();
-    expect(value.SWAGGER_ENABLED).toBe('false');
+    const result = validate({});
+    expect(result.error).toBeUndefined();
+    expect((result.value as { SWAGGER_ENABLED: string }).SWAGGER_ENABLED).toBe(
+      'false',
+    );
   });
 });

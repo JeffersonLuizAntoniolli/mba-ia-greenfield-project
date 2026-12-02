@@ -1,5 +1,22 @@
+x-video-env: &video-env
+  S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+  S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://127.0.0.1:9000}
+  S3_BUCKET: ${S3_BUCKET:-streamtube-videos}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?Set S3_ACCESS_KEY in .env}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?Set S3_SECRET_KEY in .env}
+  REDIS_HOST: ${REDIS_HOST:-redis}
+  REDIS_PORT: ${REDIS_PORT:-6379}
+
+x-worker: &worker
+  build:
+    context: .
+    dockerfile: Dockerfile.worker
+  image: streamtube-local-video-worker
+  environment: *video-env
+
 services:
   nestjs-api:
+    environment: *video-env
     build: 
       context: .
       dockerfile: Dockerfile.dev
@@ -7,7 +24,12 @@ services:
       - 3000:3000
     volumes:
       - .:/home/node/app
+      - api-deps:/home/node/app/node_modules
     depends_on:
+      storage-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
       db:
         condition: service_healthy
       mailpit:
@@ -32,5 +54,68 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+
+  minio:
+    build:
+      context: .
+      dockerfile: Dockerfile.minio
+    image: streamtube-local-minio
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - video-storage:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - video-queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  storage-init:
+    <<: *worker
+    command: ["node", "dist/videos/storage-init.js"]
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  video-worker:
+    <<: *worker
+    environment:
+      <<: *video-env
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USERNAME: ${DB_USERNAME:-streamtube}
+      DB_PASSWORD: ${DB_PASSWORD:-streamtube}
+      DB_NAME: ${DB_NAME:-streamtube}
+    depends_on:
+      db:
+        condition: service_healthy
+      storage-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001', {signal: AbortSignal.timeout(2500)}).then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  api-deps:
+  video-storage:
+  video-queue:
 
 

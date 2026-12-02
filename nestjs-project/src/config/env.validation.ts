@@ -1,6 +1,8 @@
 import * as Joi from 'joi';
+import { videoEnv } from '../videos/video-env';
 
 export const envValidationSchema = Joi.object({
+  ...videoEnv,
   NODE_ENV: Joi.string()
     .valid('development', 'production', 'test')
     .default('development'),

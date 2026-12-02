@@ -45,9 +45,9 @@ O projeto é um monorepo baseado em containers Docker. Cada subprojeto sobe sua 
 - **API** (NestJS 11) — regras de negócio, autenticação (JWT + refresh token rotation), envio de e-mails e acesso ao banco.
 - **Database** (PostgreSQL 17) — usuários, canais e tokens de autenticação.
 - **Email Service** (Mailpit) — captura os e-mails transacionais (confirmação de conta e recuperação de senha) em uma UI local.
-- **Video Worker** (FFmpeg) — processamento de vídeos *(planejado — Fase 03)*.
-- **Object Storage** (S3/MinIO) — arquivos de vídeo e thumbnails *(planejado — Fase 03)*.
-- **Message Queue** — fila de processamento de vídeos *(planejado — Fase 03)*.
+- **Video Worker** (FFmpeg) — processamento de vídeos (implementado no backend — Fase 03).
+- **Object Storage** (S3/MinIO) — arquivos de vídeo e thumbnails (implementado no backend — Fase 03).
+- **Message Queue** (Redis/BullMQ) — fila de processamento de vídeos (implementado no backend — Fase 03).
 
 O diagrama de arquitetura completo (C4) está em `docs/diagrams/software-arch.mermaid`.
 
@@ -55,32 +55,11 @@ O diagrama de arquitetura completo (C4) está em `docs/diagrams/software-arch.me
 
 Os dois subprojetos têm stacks Docker **separadas**. Suba primeiro o backend, rode as migrations e depois o frontend.
 
-### 1. Backend (NestJS + PostgreSQL + Mailpit)
+### 1. Backend da Fase 03
 
-```bash
-cd nestjs-project
+Siga o [README do backend](nestjs-project/README.md): copiar `.env.example`, definir as credenciais locais, subir infraestrutura, instalar dependências, aplicar migrations e iniciar API/worker nessa ordem. Docker/Compose são obrigatórios; Python 3 é usado pelos ensaios e pelo adaptador MCP. Não é preciso instalar Node ou FFmpeg no host para o backend.
 
-# Sobe API, banco e Mailpit
-docker compose up -d
-
-# Instala dependências (apenas na primeira vez)
-docker compose exec nestjs-api npm install
-
-# Cria o schema do banco (obrigatório — synchronize está desabilitado)
-docker compose exec nestjs-api npm run migration:run
-
-# Sobe o servidor de desenvolvimento em watch mode
-docker compose exec -d nestjs-api npm run start:dev
-```
-
-Serviços disponíveis:
-
-| Serviço | URL / Porta |
-|---------|-------------|
-| API NestJS | http://localhost:3000 |
-| PostgreSQL | `localhost:5432` (db/user/senha: `streamtube`) |
-| Mailpit (UI de e-mails) | http://localhost:8025 |
-| Swagger (opcional) | http://localhost:3000/api/docs — habilite com `SWAGGER_ENABLED=true` |
+API: `http://localhost:3000`; MinIO: `http://127.0.0.1:9000`; Mailpit: `http://localhost:8025`. O PostgreSQL padrão expõe 5432; se houver conflito, configure uma porta diferente em `compose.override.yaml` local (ignorado). Nenhum segredo deve entrar no Git.
 
 ### 2. Frontend (Next.js)
 
@@ -103,14 +82,7 @@ A aplicação ficará disponível em **http://localhost:3001**.
 
 ### Backend (Jest)
 
-```bash
-cd nestjs-project
-docker compose exec nestjs-api npm test               # unitários + integração
-docker compose exec nestjs-api npm run test:e2e       # end-to-end (HTTP via supertest)
-docker compose exec nestjs-api npm run test:cov       # cobertura
-```
-
-Sufixos: `*.spec.ts` (unitário), `*.integration-spec.ts` (integração com banco real), `*.e2e-spec.ts` (end-to-end). Testes de integração/e2e rodam com `--runInBand`.
+As suítes completas usam PostgreSQL, MinIO, Redis e a imagem `video-worker` com FFmpeg/ffprobe. Execute sequencialmente, em banco exclusivo, conforme os comandos do [README do backend](nestjs-project/README.md#run-tests). Resultados e ensaio de capacidade estão no [aceite da Fase 03](docs/phases/phase-03-videos/acceptance.md).
 
 ### Frontend (Vitest + Playwright)
 
@@ -195,7 +167,7 @@ green-field-ia-project/
 |------|-----------|--------|
 | **01** | Configuração Base do Projeto | ✅ Concluída |
 | **02** | Cadastro, Login e Gerenciamento de Conta | ✅ Concluída |
-| **03** | Upload e Processamento de Vídeos | ⏳ Planejada |
+| **03** | Upload e Processamento de Vídeos | ✅ Backend implementado |
 | **04** | Gerenciamento de Vídeos e Canal | ⏳ Planejada |
 | **05** | Página de Visualização do Vídeo | ⏳ Planejada |
 | **06** | Interações Sociais (Likes, Comentários, Inscrições) | ⏳ Planejada |
@@ -214,4 +186,23 @@ Detalhes completos em `docs/project-plan.md`.
 | Containerização | Docker, Docker Compose |
 | Testes | Jest, Supertest (backend); Vitest, MSW, Playwright (frontend) |
 | Qualidade | ESLint, Prettier |
-</content>
+
+
+## Entrega — Continuando o StreamTube com IA
+
+Implementação da Fase 03 somente no backend: rascunho privado, upload multipart até 10 GB com retomada, conclusão idempotente, outbox, processamento assíncrono, metadados, thumbnail, URL estável, streaming Range e download original.
+
+Leia nesta ordem:
+
+1. [Decisões técnicas](docs/decisions/technical-decisions-phase-03-videos.md).
+2. [Contexto](docs/phases/phase-03-videos/context.md), [validação](docs/phases/phase-03-videos/validation.md) e [referências](docs/phases/phase-03-videos/library-refs.md).
+3. [Plano de sete passos](docs/phases/phase-03-videos/phase-03-videos.md) e [progresso](docs/phases/phase-03-videos/progress.md).
+4. [Aceite](docs/phases/phase-03-videos/acceptance.md), [execução](nestjs-project/README.md) e [OpenAPI](nestjs-project/openapi.json).
+
+### Workflow de IA no Codex
+
+`AGENTS.md` na raiz e no backend adapta as instruções `CLAUDE.md`. A skill [streamtube-workflow](.agents/skills/streamtube-workflow/SKILL.md) mapeia research → contexto → validação → resolução → plano → test specs → implementação para as skills originais de `.claude/skills`, com os mesmos artefatos e regras. Os leitores de `.claude/agents` têm equivalência manual no Codex. As decisões foram aprovadas pelo usuário antes dos SIs; o port explícito para Codex foi consolidado na revisão final, sem apresentar essa adaptação posterior como anterior ao planejamento.
+
+A configuração de projeto está em `.codex/config.toml`: Context7 por HTTP e PostgreSQL via `scripts/postgres_mcp.py`. Abra um checkout confiável na raiz, com Python no PATH, Docker e `nestjs-api` em execução. O adaptador usa as variáveis locais dentro do container e o servidor oficial `@modelcontextprotocol/server-postgres@0.6.2`, com consultas somente de leitura; nenhuma senha fica no arquivo de configuração. Em uma nova sessão, confira os servidores MCP. A revisão verificou o protocolo initialize/tools/list/query do PostgreSQL e consultas documentais do Context7; não depende de afirmar que o aplicativo recarregou ferramentas nesta sessão.
+
+Git Flow: implementação na feature criada a partir de dev, integração de volta em dev e promoção para main após validação. A base dev estava na Fase 01; antes da implementação, foi avançada por fast-forward ao código oficial com a Fase 02 (`8459b2f`). Nenhum código de desenvolvimento foi commitado diretamente em main.

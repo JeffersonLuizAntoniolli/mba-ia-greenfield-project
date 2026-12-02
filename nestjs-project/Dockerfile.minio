@@ -1,0 +1,14 @@
+FROM golang:1.24.8-bookworm AS build
+# MinIO RELEASE.2025-10-15T17-29-55Z, verified via the Go checksum database.
+ARG VERSION=v0.0.0-20251015172955-9e49d5e7a648
+RUN go mod download github.com/minio/minio@$VERSION && \
+    cd /go/pkg/mod/github.com/minio/minio@$VERSION && \
+    CGO_ENABLED=0 go build -p 3 -trimpath -ldflags="-s -w" -o /minio .
+
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/* && \
+    mkdir /data && chown 1000:1000 /data
+COPY --from=build /minio /usr/local/bin/minio
+USER 1000:1000
+ENTRYPOINT ["minio"]
+CMD ["server", "/data"]

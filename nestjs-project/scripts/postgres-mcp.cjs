@@ -1,0 +1,11 @@
+require('dotenv/config');
+const { spawn } = require('node:child_process');
+const uri = new URL('postgresql://db');
+uri.username = process.env.DB_USERNAME;
+uri.password = process.env.DB_PASSWORD;
+uri.hostname = process.env.DB_HOST || 'db';
+uri.port = process.env.DB_PORT || '5432';
+uri.pathname = '/' + (process.env.DB_NAME || 'streamtube');
+const child = spawn('npx', ['-y', '@modelcontextprotocol/server-postgres@0.6.2', uri.toString()], { stdio: 'inherit' });
+child.on('exit', code => { process.exitCode = code || 0; });
+child.on('error', () => { console.error('Could not start PostgreSQL MCP'); process.exitCode = 1; });

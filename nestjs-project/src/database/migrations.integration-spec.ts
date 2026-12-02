@@ -1,11 +1,7 @@
 import { DataSource } from 'typeorm';
-import { User } from '../users/entities/user.entity';
-import { Channel } from '../channels/entities/channel.entity';
-import { RefreshToken } from '../auth/entities/refresh-token.entity';
-import { VerificationToken } from '../auth/entities/verification-token.entity';
 import { CreateUsersAndChannels1775687773260 } from './migrations/1775687773260-CreateUsersAndChannels';
 import { CreateAuthTokens1777579850478 } from './migrations/1777579850478-CreateAuthTokens';
-import { createTestDataSource } from '../test/create-test-data-source';
+import { openIsolatedPostgres } from '../test/isolated-postgres';
 
 const MANAGED_TABLES = [
   'users',
@@ -17,33 +13,18 @@ const MANAGED_TABLES = [
 describe('Database migrations (integration)', () => {
   let dataSource: DataSource;
 
+  let fixture: Awaited<ReturnType<typeof openIsolatedPostgres>>;
+
   beforeAll(async () => {
-    dataSource = createTestDataSource(
-      [User, Channel, RefreshToken, VerificationToken],
-      {
-        synchronize: false,
-        migrations: [
-          CreateUsersAndChannels1775687773260,
-          CreateAuthTokens1777579850478,
-        ],
-      },
-    );
-
-    await dataSource.initialize();
-
-    await Promise.all([
-      ...MANAGED_TABLES.map((table) =>
-        dataSource.query(`DROP TABLE IF EXISTS "${table}" CASCADE`),
-      ),
-      dataSource.query(`DROP TABLE IF EXISTS "migrations" CASCADE`),
+    fixture = await openIsolatedPostgres([
+      CreateUsersAndChannels1775687773260,
+      CreateAuthTokens1777579850478,
     ]);
+    dataSource = fixture.db;
   });
 
   afterAll(async () => {
-    // The second test undoes the last migration, leaving token tables missing.
-    // Re-apply so the shared DB is fully migrated when subsequent suites run.
-    await dataSource.runMigrations();
-    await dataSource.destroy();
+    await fixture?.close();
   });
 
   it('should apply all migrations and create all four tables', async () => {

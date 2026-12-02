@@ -1,3 +1,4 @@
+import { User } from '../users/entities/user.entity';
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -138,10 +139,9 @@ describe('AuthService — register', () => {
       password: 'password123',
     });
 
-    expect(usersService.createUserWithChannel).toHaveBeenCalledWith(
-      'new@example.com',
-      expect.any(String),
-    );
+    expect(
+      jest.spyOn(usersService, 'createUserWithChannel'),
+    ).toHaveBeenCalledWith('new@example.com', expect.any(String) as unknown);
   });
 
   it('stores a verification token with EMAIL_CONFIRMATION type', async () => {
@@ -161,13 +161,17 @@ describe('AuthService — register', () => {
       password: 'password123',
     });
 
-    expect(verificationTokenRepository.create).toHaveBeenCalledWith(
+    expect(
+      jest.spyOn(verificationTokenRepository, 'create'),
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         type: VerificationTokenType.EMAIL_CONFIRMATION,
         user_id: 'u1',
       }),
     );
-    expect(verificationTokenRepository.save).toHaveBeenCalledWith(createdToken);
+    expect(
+      jest.spyOn(verificationTokenRepository, 'save'),
+    ).toHaveBeenCalledWith(createdToken);
   });
 
   it('sends a confirmation email with the raw token', async () => {
@@ -184,7 +188,9 @@ describe('AuthService — register', () => {
       password: 'password123',
     });
 
-    expect(mailService.sendConfirmationEmail).toHaveBeenCalledWith(
+    expect(
+      jest.spyOn(mailService, 'sendConfirmationEmail'),
+    ).toHaveBeenCalledWith(
       'new@example.com',
       'mynick',
       expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -281,14 +287,14 @@ describe('AuthService — confirm', () => {
       .createHash('sha256')
       .update(rawToken)
       .digest('hex');
-    const user = { id: 'u1', is_confirmed: false } as any;
+    const user = { id: 'u1', is_confirmed: false } as User;
     const record = {
       token_hash: tokenHash,
       type: VerificationTokenType.EMAIL_CONFIRMATION,
       used_at: null,
       expires_at: new Date(Date.now() + 60_000),
       user,
-    } as any;
+    } as VerificationToken;
 
     verificationTokenRepository.findOne.mockResolvedValue(record);
 
@@ -296,8 +302,10 @@ describe('AuthService — confirm', () => {
 
     expect(record.used_at).toBeInstanceOf(Date);
     expect(user.is_confirmed).toBe(true);
-    expect(verificationTokenRepository.save).toHaveBeenCalledWith(record);
-    expect(usersService.save).toHaveBeenCalledWith(user);
+    expect(
+      jest.spyOn(verificationTokenRepository, 'save'),
+    ).toHaveBeenCalledWith(record);
+    expect(jest.spyOn(usersService, 'save')).toHaveBeenCalledWith(user);
   });
 
   it('throws InvalidTokenException when token is not found', async () => {
@@ -316,7 +324,7 @@ describe('AuthService — confirm', () => {
       used_at: null,
       expires_at: new Date(Date.now() - 1000),
       user: { id: 'u1', is_confirmed: false },
-    } as any;
+    } as VerificationToken;
 
     verificationTokenRepository.findOne.mockResolvedValue(record);
 
@@ -348,7 +356,9 @@ describe('AuthService — resendConfirmation', () => {
     await expect(
       authService.resendConfirmation('unknown@example.com'),
     ).resolves.toBeUndefined();
-    expect(mailService.sendConfirmationEmail).not.toHaveBeenCalled();
+    expect(
+      jest.spyOn(mailService, 'sendConfirmationEmail'),
+    ).not.toHaveBeenCalled();
   });
 
   it('returns silently when user is already confirmed', async () => {
@@ -361,7 +371,9 @@ describe('AuthService — resendConfirmation', () => {
     await expect(
       authService.resendConfirmation('confirmed@example.com'),
     ).resolves.toBeUndefined();
-    expect(mailService.sendConfirmationEmail).not.toHaveBeenCalled();
+    expect(
+      jest.spyOn(mailService, 'sendConfirmationEmail'),
+    ).not.toHaveBeenCalled();
   });
 
   it('invalidates old tokens and sends a new confirmation email', async () => {
@@ -370,7 +382,7 @@ describe('AuthService — resendConfirmation', () => {
       email: 'user@example.com',
       is_confirmed: false,
       channel: { name: 'nick' },
-    } as any;
+    } as User;
     usersService.findByEmailWithChannel.mockResolvedValue(user);
 
     const qbMock = {
@@ -387,17 +399,21 @@ describe('AuthService — resendConfirmation', () => {
 
     await authService.resendConfirmation('user@example.com');
 
-    expect(qbMock.execute).toHaveBeenCalled();
-    expect(verificationTokenRepository.create).toHaveBeenCalledWith(
+    expect(jest.spyOn(qbMock, 'execute')).toHaveBeenCalled();
+    expect(
+      jest.spyOn(verificationTokenRepository, 'create'),
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         type: VerificationTokenType.EMAIL_CONFIRMATION,
         user_id: 'u1',
       }),
     );
-    expect(mailService.sendConfirmationEmail).toHaveBeenCalledWith(
+    expect(
+      jest.spyOn(mailService, 'sendConfirmationEmail'),
+    ).toHaveBeenCalledWith(
       'user@example.com',
       'nick',
-      expect.any(String),
+      expect.any(String) as unknown,
     );
   });
 });
@@ -479,7 +495,7 @@ describe('AuthService — login', () => {
     expect(result.refresh_token).toBeDefined();
     expect(typeof result.access_token).toBe('string');
     expect(typeof result.refresh_token).toBe('string');
-    expect(refreshTokenRepository.save).toHaveBeenCalled();
+    expect(jest.spyOn(refreshTokenRepository, 'save')).toHaveBeenCalled();
   });
 });
 
@@ -487,7 +503,7 @@ describe('AuthService — refresh', () => {
   let authService: AuthService;
   let refreshTokenRepository: jest.Mocked<Repository<RefreshToken>>;
 
-  const mockUser = { id: 'u1', email: 'user@example.com' } as any;
+  const mockUser = { id: 'u1', email: 'user@example.com' } as User;
   const rawToken = 'a'.repeat(64);
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
 
@@ -513,7 +529,7 @@ describe('AuthService — refresh', () => {
       user: mockUser,
       expires_at: new Date(Date.now() - 1000),
       revoked_at: null,
-    } as any;
+    } as RefreshToken;
     refreshTokenRepository.findOne.mockResolvedValue(record);
 
     await expect(authService.refresh(rawToken)).rejects.toThrow(
@@ -529,15 +545,17 @@ describe('AuthService — refresh', () => {
       user: mockUser,
       expires_at: new Date(Date.now() + 60_000),
       revoked_at: null,
-    } as any;
+    } as RefreshToken;
     refreshTokenRepository.findOne.mockResolvedValue(record);
     refreshTokenRepository.create.mockReturnValue({} as any);
 
     const result = await authService.refresh(rawToken);
 
     expect(record.revoked_at).toBeInstanceOf(Date);
-    expect(refreshTokenRepository.save).toHaveBeenCalledWith(record);
-    expect(refreshTokenRepository.create).toHaveBeenCalledWith(
+    expect(jest.spyOn(refreshTokenRepository, 'save')).toHaveBeenCalledWith(
+      record,
+    );
+    expect(jest.spyOn(refreshTokenRepository, 'create')).toHaveBeenCalledWith(
       expect.objectContaining({ family: 'family-uuid', user_id: 'u1' }),
     );
     expect(result.access_token).toBeDefined();
@@ -554,14 +572,16 @@ describe('AuthService — refresh', () => {
       user: mockUser,
       expires_at: new Date(Date.now() + 60_000),
       revoked_at: revokedAt,
-    } as any;
+    } as RefreshToken;
     refreshTokenRepository.findOne.mockResolvedValue(record);
 
     const result = await authService.refresh(rawToken);
 
     expect(result.access_token).toBeDefined();
     expect(result.refresh_token).toBe(rawToken);
-    expect(refreshTokenRepository.createQueryBuilder).not.toHaveBeenCalled();
+    expect(
+      jest.spyOn(refreshTokenRepository, 'createQueryBuilder'),
+    ).not.toHaveBeenCalled();
   });
 
   it('revokes entire family and throws TokenReuseDetectedException beyond grace period', async () => {
@@ -573,7 +593,7 @@ describe('AuthService — refresh', () => {
       user: mockUser,
       expires_at: new Date(Date.now() + 60_000),
       revoked_at: revokedAt,
-    } as any;
+    } as RefreshToken;
     refreshTokenRepository.findOne.mockResolvedValue(record);
 
     const qbMock = {
@@ -589,10 +609,13 @@ describe('AuthService — refresh', () => {
       TokenReuseDetectedException,
     );
 
-    expect(qbMock.execute).toHaveBeenCalled();
-    expect(qbMock.where).toHaveBeenCalledWith('family = :family', {
-      family: 'family-uuid',
-    });
+    expect(jest.spyOn(qbMock, 'execute')).toHaveBeenCalled();
+    expect(jest.spyOn(qbMock, 'where')).toHaveBeenCalledWith(
+      'family = :family',
+      {
+        family: 'family-uuid',
+      },
+    );
   });
 });
 
@@ -618,12 +641,19 @@ describe('AuthService — logout', () => {
 
     await authService.logout('user-id-123');
 
-    expect(qbMock.set).toHaveBeenCalledWith({ revoked_at: expect.any(Date) });
-    expect(qbMock.where).toHaveBeenCalledWith('user_id = :userId', {
-      userId: 'user-id-123',
+    expect(jest.spyOn(qbMock, 'set')).toHaveBeenCalledWith({
+      revoked_at: expect.any(Date) as unknown,
     });
-    expect(qbMock.andWhere).toHaveBeenCalledWith('revoked_at IS NULL');
-    expect(qbMock.execute).toHaveBeenCalled();
+    expect(jest.spyOn(qbMock, 'where')).toHaveBeenCalledWith(
+      'user_id = :userId',
+      {
+        userId: 'user-id-123',
+      },
+    );
+    expect(jest.spyOn(qbMock, 'andWhere')).toHaveBeenCalledWith(
+      'revoked_at IS NULL',
+    );
+    expect(jest.spyOn(qbMock, 'execute')).toHaveBeenCalled();
   });
 });
 
@@ -649,7 +679,9 @@ describe('AuthService — forgotPassword', () => {
     await expect(
       authService.forgotPassword('unknown@example.com'),
     ).resolves.toBeUndefined();
-    expect(mailService.sendPasswordResetEmail).not.toHaveBeenCalled();
+    expect(
+      jest.spyOn(mailService, 'sendPasswordResetEmail'),
+    ).not.toHaveBeenCalled();
   });
 
   it('invalidates previous reset tokens and sends a reset email', async () => {
@@ -657,7 +689,7 @@ describe('AuthService — forgotPassword', () => {
       id: 'u1',
       email: 'user@example.com',
       channel: { name: 'nick' },
-    } as any;
+    } as User;
     usersService.findByEmailWithChannel.mockResolvedValue(user);
 
     const qbMock = {
@@ -674,17 +706,24 @@ describe('AuthService — forgotPassword', () => {
 
     await authService.forgotPassword('user@example.com');
 
-    expect(qbMock.execute).toHaveBeenCalled();
-    expect(qbMock.andWhere).toHaveBeenCalledWith('type = :type', {
-      type: VerificationTokenType.PASSWORD_RESET,
-    });
-    expect(verificationTokenRepository.create).toHaveBeenCalledWith(
+    expect(jest.spyOn(qbMock, 'execute')).toHaveBeenCalled();
+    expect(jest.spyOn(qbMock, 'andWhere')).toHaveBeenCalledWith(
+      'type = :type',
+      {
+        type: VerificationTokenType.PASSWORD_RESET,
+      },
+    );
+    expect(
+      jest.spyOn(verificationTokenRepository, 'create'),
+    ).toHaveBeenCalledWith(
       expect.objectContaining({
         type: VerificationTokenType.PASSWORD_RESET,
         user_id: 'u1',
       }),
     );
-    expect(mailService.sendPasswordResetEmail).toHaveBeenCalledWith(
+    expect(
+      jest.spyOn(mailService, 'sendPasswordResetEmail'),
+    ).toHaveBeenCalledWith(
       'user@example.com',
       'nick',
       expect.stringMatching(/^[a-f0-9]{64}$/),
@@ -724,7 +763,7 @@ describe('AuthService — resetPassword', () => {
       used_at: null,
       expires_at: new Date(Date.now() - 1000),
       user: { id: 'u1', password: 'oldhash' },
-    } as any;
+    } as VerificationToken;
     verificationTokenRepository.findOne.mockResolvedValue(record);
 
     await expect(
@@ -734,14 +773,14 @@ describe('AuthService — resetPassword', () => {
 
   it('hashes the new password, marks token used, and revokes refresh tokens', async () => {
     const rawToken = 'd'.repeat(64);
-    const user = { id: 'u1', password: 'oldhash' } as any;
+    const user = { id: 'u1', password: 'oldhash' } as User;
     const record = {
       token_hash: crypto.createHash('sha256').update(rawToken).digest('hex'),
       type: VerificationTokenType.PASSWORD_RESET,
       used_at: null,
       expires_at: new Date(Date.now() + 60_000),
       user,
-    } as any;
+    } as VerificationToken;
     verificationTokenRepository.findOne.mockResolvedValue(record);
 
     const qbMock = {
@@ -758,11 +797,16 @@ describe('AuthService — resetPassword', () => {
     expect(record.used_at).toBeInstanceOf(Date);
     expect(user.password).not.toBe('oldhash');
     expect(user.password).toMatch(/^\$argon2/);
-    expect(verificationTokenRepository.save).toHaveBeenCalledWith(record);
-    expect(usersService.save).toHaveBeenCalledWith(user);
-    expect(qbMock.where).toHaveBeenCalledWith('user_id = :userId', {
-      userId: 'u1',
-    });
-    expect(qbMock.execute).toHaveBeenCalled();
+    expect(
+      jest.spyOn(verificationTokenRepository, 'save'),
+    ).toHaveBeenCalledWith(record);
+    expect(jest.spyOn(usersService, 'save')).toHaveBeenCalledWith(user);
+    expect(jest.spyOn(qbMock, 'where')).toHaveBeenCalledWith(
+      'user_id = :userId',
+      {
+        userId: 'u1',
+      },
+    );
+    expect(jest.spyOn(qbMock, 'execute')).toHaveBeenCalled();
   });
 });

@@ -1,0 +1,9 @@
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"
+startup_timeout_sec = 30
+
+[mcp_servers.postgres]
+command = "python"
+args = ["scripts/postgres_mcp.py"]
+startup_timeout_sec = 120
+tool_timeout_sec = 30
